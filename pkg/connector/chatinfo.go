@@ -203,6 +203,10 @@ func (wa *WhatsAppClient) wrapDMInfo(ctx context.Context, jid types.JID) *bridge
 	}
 	if jid.Server == types.BotServer {
 		info.Topic = ptr.Ptr(BotChatTopic)
+	} else if phone := wa.phoneNumberOf(ctx, jid); phone != "" {
+		// The number, which WhatsApp hides behind a LID for many chats, shown with the chat like in WhatsApp,
+		// also lets clients link to the chat in WhatsApp (https://wa.me/<number>).
+		info.Topic = ptr.Ptr(fmt.Sprintf("%s · +%s", PrivateChatTopic, phone))
 	}
 	if wa.IsOwnJID(jid) {
 		// For chats with self, force-split the members so the user's own ghost is always in the room.
@@ -212,6 +216,22 @@ func (wa *WhatsAppClient) wrapDMInfo(ctx context.Context, jid types.JID) *bridge
 		}
 	}
 	return info
+}
+
+// phoneNumberOf returns the phone number of a user, without the "+", or "" when it isn't known.
+func (wa *WhatsAppClient) phoneNumberOf(ctx context.Context, jid types.JID) string {
+	switch jid.Server {
+	case types.DefaultUserServer:
+		return jid.User
+	case types.HiddenUserServer:
+		pn, err := wa.GetStore().LIDs.GetPNForLID(ctx, jid)
+		if err != nil {
+			zerolog.Ctx(ctx).Warn().Err(err).Msg("Failed to get phone number for LID")
+		} else if !pn.IsEmpty() {
+			return pn.User
+		}
+	}
+	return ""
 }
 
 func (wa *WhatsAppClient) wrapStatusBroadcastInfo(ctx context.Context) *bridgev2.ChatInfo {
