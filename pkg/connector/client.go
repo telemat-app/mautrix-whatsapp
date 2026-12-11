@@ -17,10 +17,10 @@
 package connector
 
 import (
-	"sync"
 	"context"
 	"encoding/json"
 	"fmt"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -106,6 +106,9 @@ type resyncQueueItem struct {
 }
 
 type WhatsAppClient struct {
+	// Watches the user's mutes, favourites and archive on Matrix, once per login (see matrixsettings.go).
+	matrixSettingsSync sync.Once
+
 	Main      *WhatsAppConnector
 	UserLogin *bridgev2.UserLogin
 	Client    *whatsmeow.Client
@@ -125,12 +128,12 @@ type WhatsAppClient struct {
 	avatarLock         exsync.KeyedMutex[types.JID]
 	mediaRetryLock     *semaphore.Weighted
 	// Media requests are sent one at a time, see sendMediaRequest.
-	mediaRequestLock sync.Mutex
-	offlineSyncWaiter  atomic.Pointer[chan error]
-	isNewLogin         bool
-	pushNamesSynced    *exsync.Event
-	lastPresence       types.Presence
-	blocklistLock      sync.Mutex
+	mediaRequestLock  sync.Mutex
+	offlineSyncWaiter atomic.Pointer[chan error]
+	isNewLogin        bool
+	pushNamesSynced   *exsync.Event
+	lastPresence      types.Presence
+	blocklistLock     sync.Mutex
 
 	disableNewsletter bool
 
@@ -246,6 +249,7 @@ func (wa *WhatsAppClient) GetLID() types.JID {
 
 func (wa *WhatsAppClient) Connect(ctx context.Context) {
 	wa.connect(ctx)
+	wa.matrixSettingsSync.Do(func() { go wa.syncMatrixSettings(ctx) })
 }
 
 func (wa *WhatsAppClient) connect(ctx context.Context) bool {

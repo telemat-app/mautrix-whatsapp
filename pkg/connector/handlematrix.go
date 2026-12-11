@@ -658,8 +658,30 @@ func (wa *WhatsAppClient) HandleRoomTag(ctx context.Context, msg *bridgev2.Matri
 		return err
 	}
 	defer wa.mcTrack(msg, time.Now(), &retErr)
-	_, isFavorite := msg.Content.Tags[event.RoomTagFavourite]
-	return wa.Client.SendAppState(ctx, appstate.BuildPin(chatJID, isFavorite))
+	hasTag := func(content *event.TagEventContent, tag event.RoomTag) bool {
+		if content == nil {
+			return false
+		}
+		_, ok := content.Tags[tag]
+		return ok
+	}
+	// Without the previous tags, apply both; otherwise only what changed.
+	pinned := hasTag(msg.Content, event.RoomTagFavourite)
+	if msg.PrevContent == nil || pinned != hasTag(msg.PrevContent, event.RoomTagFavourite) {
+		if err = wa.Client.SendAppState(ctx, appstate.BuildPin(chatJID, pinned)); err != nil {
+			return err
+		}
+	}
+	// Low priority is the WhatsApp archive, which the bridge tags its archived chats with.
+	archived := hasTag(msg.Content, event.RoomTagLowPriority)
+	if msg.PrevContent != nil && archived != hasTag(msg.PrevContent, event.RoomTagLowPriority) {
+		lastTS, lastKey, err := wa.getLastMessageInfo(ctx, chatJID, msg.Portal.PortalKey)
+		if err != nil {
+			return err
+		}
+		return wa.Client.SendAppState(ctx, appstate.BuildArchive(chatJID, archived, lastTS, lastKey))
+	}
+	return nil
 }
 
 func (wa *WhatsAppClient) getLastMessageInfo(ctx context.Context, chatJID types.JID, portalKey networkid.PortalKey) (time.Time, *waCommon.MessageKey, error) {
