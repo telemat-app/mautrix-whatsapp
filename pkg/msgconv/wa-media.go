@@ -482,6 +482,14 @@ func (mc *MessageConverter) makeMediaFailure(ctx context.Context, mediaInfo *Pre
 	zerolog.Ctx(ctx).WithLevel(logLevel).Err(err).
 		Str("media_type", mediaInfo.TypeDescription).
 		Msg("Failed to reupload WhatsApp attachment")
+	if extra == nil {
+		extra = map[string]any{}
+	}
+	caption := ""
+	if mediaInfo.FormattedBody != "" || (mediaInfo.Body != "" && mediaInfo.FileName != "" && mediaInfo.Body != mediaInfo.FileName) {
+		caption = mediaInfo.Body
+	}
+	extra[TelematNotBridgedField] = TelematNotBridged(mediaInfo.TypeDescription, mediaInfo.FailedKeys != nil, caption)
 	part := &bridgev2.ConvertedMessagePart{
 		Type: event.EventMessage,
 		Content: &event.MessageEventContent{

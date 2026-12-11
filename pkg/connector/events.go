@@ -511,11 +511,16 @@ func (evt *WAMediaRetry) makeErrorEdit(part *database.Message, meta *msgconv.Pre
 	} else if meta.Body != meta.FileName && meta.FileName != "" {
 		content.Body += "\n\n" + meta.Body
 	}
+	caption := ""
+	if meta.FormattedBody != "" || (meta.Body != meta.FileName && meta.FileName != "") {
+		caption = meta.Body
+	}
 	return &bridgev2.ConvertedEdit{
 		ModifiedParts: []*bridgev2.ConvertedEditPart{{
 			Part:    part,
 			Type:    event.EventMessage,
 			Content: content,
+			Extra:   map[string]any{msgconv.TelematNotBridgedField: msgconv.TelematNotBridged(meta.TypeDescription, false, caption)},
 		}},
 	}
 }

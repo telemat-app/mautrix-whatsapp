@@ -13,6 +13,8 @@ import (
 	"maunium.net/go/mautrix/bridgev2/database"
 	"maunium.net/go/mautrix/bridgev2/networkid"
 	"maunium.net/go/mautrix/event"
+
+	"go.mau.fi/mautrix-whatsapp/pkg/msgconv"
 )
 
 // ringingCall is a call the bridge posted an "Incoming call" message for, until WhatsApp says how it ended.
@@ -60,12 +62,12 @@ func (wa *WhatsAppClient) handleWACallTerminate(ctx context.Context, evt *events
 	if call == nil {
 		return
 	}
-	outcome := "missed"
+	outcome, state := "missed", "missed"
 	switch {
 	case evt.Reason == "accepted_elsewhere" || call.accepted:
-		outcome = "ended"
+		outcome, state = "ended", "ended"
 	case strings.Contains(evt.Reason, "reject"):
-		outcome = "rejected"
+		outcome, state = "rejected", "declined"
 	}
 	kind := "Call"
 	if call.video {
@@ -76,13 +78,18 @@ func (wa *WhatsAppClient) handleWACallTerminate(ctx context.Context, evt *events
 		zerolog.Ctx(ctx).Debug().Err(err).Str("call_id", evt.CallID).Msg("No incoming call message to log the call in")
 		return
 	}
-	wa.UserLogin.QueueRemoteEvent(&WACallEnded{existing: existing, text: fmt.Sprintf("%s %s", kind, outcome)})
+	wa.UserLogin.QueueRemoteEvent(&WACallEnded{
+		existing: existing,
+		text:     fmt.Sprintf("%s %s", kind, outcome),
+		call:     msgconv.TelematCall(call.video, state),
+	})
 }
 
 // WACallEnded edits an "Incoming call" message into how the call ended, keeping its time.
 type WACallEnded struct {
 	existing []*database.Message
 	text     string
+	call     map[string]any
 }
 
 var (
@@ -116,6 +123,7 @@ func (evt *WACallEnded) ConvertEdit(ctx context.Context, portal *bridgev2.Portal
 			MsgType: event.MsgNotice,
 			Body:    evt.text,
 		},
+		Extra: map[string]any{msgconv.TelematCallField: evt.call},
 	}
 	return &bridgev2.ConvertedEdit{
 		ModifiedParts: []*bridgev2.ConvertedEditPart{part.ToEditPart(existing[0])},

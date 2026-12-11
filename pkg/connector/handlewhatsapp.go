@@ -39,6 +39,7 @@ import (
 	"maunium.net/go/mautrix/bridgev2/status"
 	"maunium.net/go/mautrix/event"
 
+	"go.mau.fi/mautrix-whatsapp/pkg/msgconv"
 	"go.mau.fi/mautrix-whatsapp/pkg/waid"
 )
 
@@ -717,6 +718,7 @@ func convertCallStart(ctx context.Context, portal *bridgev2.Portal, intent bridg
 					CallType: event.BeeperActionMessageCallType(callType),
 				},
 			},
+			Extra: map[string]any{msgconv.TelematCallField: msgconv.TelematCall(callType == "video", "ringing")},
 		}},
 	}, nil
 }
