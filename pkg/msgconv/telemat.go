@@ -1,6 +1,11 @@
 package msgconv
 
-import "strings"
+import (
+	"strings"
+
+	"maunium.net/go/mautrix/bridgev2"
+	"maunium.net/go/mautrix/event"
+)
 
 // Telemat's structured data on bridged events, which its apps read instead of the message text.
 // See docs/FORMAT.md in telemat-app/telemat-server.
@@ -42,4 +47,26 @@ func telematMediaKind(typeDescription string) string {
 	default:
 		return "media"
 	}
+}
+
+// CircleVideoField marks a round video, a video message on WhatsApp (MSC4546; Telegram's video notes too).
+const CircleVideoField = "org.interferolog.circle"
+
+// markCircleVideo marks a converted WhatsApp video message (PTV) as a round video.
+func markCircleVideo(part *bridgev2.ConvertedMessagePart) {
+	if part == nil || part.Content == nil || part.Content.MsgType != event.MsgVideo {
+		return
+	}
+	if part.Extra == nil {
+		part.Extra = map[string]any{}
+	}
+	part.Extra[CircleVideoField] = true
+}
+
+func isCircleVideo(evt *event.Event) bool {
+	if evt == nil || evt.Content.Raw == nil {
+		return false
+	}
+	circle, _ := evt.Content.Raw[CircleVideoField].(bool)
+	return circle
 }
