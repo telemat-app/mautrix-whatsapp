@@ -204,10 +204,12 @@ func (mc *MessageConverter) ToMatrix(
 		part, contextInfo = mc.convertRichResponseMessage(ctx, waMsg.RichResponseMessage, waMsg)
 	case waMsg.ImageMessage != nil:
 		part, contextInfo = mc.convertMediaMessage(ctx, waMsg.ImageMessage, "photo", info, isViewOnce, previouslyConvertedPart)
+		markAlbumItem(part, rawWaMsg)
 	case waMsg.StickerMessage != nil:
 		part, contextInfo = mc.convertMediaMessage(ctx, waMsg.StickerMessage, "sticker", info, isViewOnce, previouslyConvertedPart)
 	case waMsg.VideoMessage != nil:
 		part, contextInfo = mc.convertMediaMessage(ctx, waMsg.VideoMessage, "video attachment", info, isViewOnce, previouslyConvertedPart)
+		markAlbumItem(part, rawWaMsg)
 	case waMsg.PtvMessage != nil:
 		part, contextInfo = mc.convertMediaMessage(ctx, waMsg.PtvMessage, "video message", info, isViewOnce, previouslyConvertedPart)
 		markCircleVideo(part)

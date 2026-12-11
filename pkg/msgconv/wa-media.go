@@ -156,6 +156,9 @@ func (mc *MessageConverter) convertAlbumMessage(ctx context.Context, msg *waE2E.
 			MsgType: event.MsgNotice,
 			Body:    body,
 		},
+		// Telemat: the album's photos and videos show themselves, marked with app.telemat.album; this notice often
+		// came after the first of them, splitting the album in two.
+		DontBridge: true,
 	}, msg.GetContextInfo()
 }
 

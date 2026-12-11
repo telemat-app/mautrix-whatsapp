@@ -5,6 +5,8 @@ import (
 
 	"maunium.net/go/mautrix/bridgev2"
 	"maunium.net/go/mautrix/event"
+
+	"go.mau.fi/whatsmeow/proto/waE2E"
 )
 
 // Telemat's structured data on bridged events, which its apps read instead of the message text.
@@ -12,6 +14,7 @@ import (
 const (
 	TelematCallField       = "app.telemat.call"
 	TelematNotBridgedField = "app.telemat.not_bridged"
+	TelematAlbumField      = "app.telemat.album"
 )
 
 // TelematCall describes a call: state is "ringing", "ended", "missed" or "declined".
@@ -69,4 +72,17 @@ func isCircleVideo(evt *event.Event) bool {
 	}
 	circle, _ := evt.Content.Raw[CircleVideoField].(bool)
 	return circle
+}
+
+// markAlbumItem marks a photo or video sent as part of a WhatsApp album with the album's ID, for apps to show the album
+// together whatever comes between its items.
+func markAlbumItem(part *bridgev2.ConvertedMessagePart, msg *waE2E.Message) {
+	assoc := msg.GetMessageContextInfo().GetMessageAssociation()
+	if part == nil || assoc.GetAssociationType() != waE2E.MessageAssociation_MEDIA_ALBUM || assoc.GetParentMessageKey().GetID() == "" {
+		return
+	}
+	if part.Extra == nil {
+		part.Extra = map[string]any{}
+	}
+	part.Extra[TelematAlbumField] = map[string]any{"id": assoc.GetParentMessageKey().GetID()}
 }
