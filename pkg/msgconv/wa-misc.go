@@ -466,3 +466,55 @@ func (mc *MessageConverter) convertPaymentMessage(ctx context.Context, msg *waE2
 	part.Content.Body = body
 	return part, nil
 }
+
+// convertCallLogMessage turns a call WhatsApp adds to the chat once it's over into a notice like the ones of the
+// Telegram bridge, e.g. "Call missed" or "Video call ended (2 minutes and 5 seconds)", which clients can show as a call.
+// The sender of the message is the caller.
+func (mc *MessageConverter) convertCallLogMessage(ctx context.Context, msg *waE2E.CallLogMessage) (*bridgev2.ConvertedMessagePart, *waE2E.ContextInfo) {
+	kind := "Call"
+	if msg.GetIsVideo() {
+		kind = "Video call"
+	}
+	var body string
+	switch msg.GetCallOutcome() {
+	case waE2E.CallLogMessage_CONNECTED, waE2E.CallLogMessage_ACCEPTED_ELSEWHERE, waE2E.CallLogMessage_ONGOING:
+		body = kind + " ended"
+		if duration := msg.GetDurationSecs(); duration > 0 {
+			body += " (" + formatCallDuration(duration) + ")"
+		}
+	case waE2E.CallLogMessage_REJECTED:
+		body = kind + " rejected"
+	case waE2E.CallLogMessage_FAILED:
+		body = kind + " disconnected"
+	default:
+		body = kind + " missed"
+	}
+	return &bridgev2.ConvertedMessagePart{
+		Type: event.EventMessage,
+		Content: &event.MessageEventContent{
+			MsgType: event.MsgNotice,
+			Body:    body,
+		},
+	}, nil
+}
+
+// formatCallDuration formats seconds like the Telegram bridge: "1 hour, 2 minutes and 5 seconds".
+func formatCallDuration(seconds int64) string {
+	var parts []string
+	add := func(value int64, unit string) {
+		if value == 1 {
+			parts = append(parts, fmt.Sprintf("1 %s", unit))
+		} else if value > 1 {
+			parts = append(parts, fmt.Sprintf("%d %ss", value, unit))
+		}
+	}
+	add(seconds/3600, "hour")
+	add(seconds%3600/60, "minute")
+	add(seconds%60, "second")
+	if len(parts) == 0 {
+		return "0 seconds"
+	} else if len(parts) == 1 {
+		return parts[0]
+	}
+	return strings.Join(parts[:len(parts)-1], ", ") + " and " + parts[len(parts)-1]
+}

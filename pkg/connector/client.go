@@ -17,10 +17,10 @@
 package connector
 
 import (
+	"sync"
 	"context"
 	"encoding/json"
 	"fmt"
-	"sync"
 	"sync/atomic"
 	"time"
 
@@ -124,6 +124,8 @@ type WhatsAppClient struct {
 	directMediaLock    sync.Mutex
 	avatarLock         exsync.KeyedMutex[types.JID]
 	mediaRetryLock     *semaphore.Weighted
+	// Media requests are sent one at a time, see sendMediaRequest.
+	mediaRequestLock sync.Mutex
 	offlineSyncWaiter  atomic.Pointer[chan error]
 	isNewLogin         bool
 	pushNamesSynced    *exsync.Event
@@ -399,9 +401,16 @@ func (wa *WhatsAppClient) startLoops() {
 	}
 	ctx = wa.UserLogin.Log.WithContext(ctx)
 	go wa.historySyncLoop(ctx)
+	go func() {
+		wa.learnStoredHistoryPushNames(ctx)
+		wa.renameGhostsForNewTemplate(ctx)
+	}()
 	go wa.ghostResyncLoop(ctx)
 	if mrc := wa.Main.Config.HistorySync.MediaRequests; mrc.AutoRequestMedia && mrc.RequestMethod == MediaRequestMethodLocalTime {
 		go wa.mediaRequestLoop(ctx)
+	} else if mrc.AutoRequestMedia && mrc.RequestMethod == MediaRequestMethodImmediate {
+		// Requests that weren't sent yet, e.g. when the bridge stopped before sending them.
+		go wa.sendMediaRequests(ctx)
 	}
 }
 

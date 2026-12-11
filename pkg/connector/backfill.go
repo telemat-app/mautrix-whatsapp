@@ -359,6 +359,7 @@ func (wa *WhatsAppClient) handleWAHistorySync(
 		allowClamp := conv.GetCommentsCount() == 0
 		var newerTS uint64
 		for i, rawMsg := range rawMessages {
+			addMissedCallLog(rawMsg.GetMessage())
 			// Don't store messages that will just be skipped.
 			msgEvt, err := wa.Client.ParseWebMessage(jid, rawMsg.GetMessage())
 			if err != nil && getMessageType(rawMsg.GetMessage().GetMessage()) == "ignore" {
@@ -389,6 +390,7 @@ func (wa *WhatsAppClient) handleWAHistorySync(
 			}
 			lastItemTime = msgEvt.Info.Timestamp
 
+			wa.learnHistoryPushName(ctx, &msgEvt.Info)
 			msgType := getMessageType(msgEvt.Message)
 			if msgType == "ignore" || strings.HasPrefix(msgType, "unknown_protocol_") || isHistoryHDChild(msgEvt) {
 				ignoredTypes++
@@ -1096,4 +1098,24 @@ func (wa *WhatsAppClient) convertHistorySyncMessage(
 		})
 	}
 	return wrapped, mediaReq
+}
+
+// addMissedCallLog gives a missed call in the history, which WhatsApp sends as a stub without a message, the call log
+// message WhatsApp sends for new calls, so it's bridged like one instead of being skipped.
+func addMissedCallLog(msg *waWeb.WebMessageInfo) {
+	if msg == nil || msg.Message != nil {
+		return
+	}
+	var isVideo bool
+	switch msg.GetMessageStubType() {
+	case waWeb.WebMessageInfo_CALL_MISSED_VOICE, waWeb.WebMessageInfo_CALL_MISSED_GROUP_VOICE:
+	case waWeb.WebMessageInfo_CALL_MISSED_VIDEO, waWeb.WebMessageInfo_CALL_MISSED_GROUP_VIDEO:
+		isVideo = true
+	default:
+		return
+	}
+	msg.Message = &waE2E.Message{CallLogMesssage: &waE2E.CallLogMessage{
+		IsVideo:     proto.Bool(isVideo),
+		CallOutcome: waE2E.CallLogMessage_MISSED.Enum(),
+	}}
 }

@@ -115,7 +115,16 @@ func (wa *WhatsAppClient) sendMediaRequests(ctx context.Context) {
 	}
 }
 
+// The time between two media requests. The phone answers requests sent all at once, like for the media of a whole
+// history sync, with GENERAL_ERROR, even for media it has.
+const mediaRequestInterval = 2 * time.Second
+
 func (wa *WhatsAppClient) sendMediaRequest(ctx context.Context, req *wadb.MediaRequest) {
+	wa.mediaRequestLock.Lock()
+	defer func() {
+		time.Sleep(mediaRequestInterval)
+		wa.mediaRequestLock.Unlock()
+	}()
 	log := zerolog.Ctx(ctx).With().Str("action", "send media request").Str("message_id", string(req.MessageID)).Logger()
 	defer func() {
 		err := wa.Main.DB.MediaRequest.Put(ctx, req)

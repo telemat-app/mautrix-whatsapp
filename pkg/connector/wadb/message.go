@@ -141,3 +141,12 @@ func (mq *MessageQuery) ConversationHasMessages(ctx context.Context, loginID net
 	err = mq.QueryRow(ctx, conversationHasHistorySyncMessagesQuery, mq.BridgeID, loginID, chatJID).Scan(&exists)
 	return
 }
+
+const getAllHistorySyncMessagesQuery = `
+	SELECT data FROM whatsapp_history_sync_message WHERE bridge_id=$1 AND user_login_id=$2
+`
+
+// GetAll returns every stored history sync message of the login, in no particular order.
+func (mq *MessageQuery) GetAll(ctx context.Context, loginID networkid.UserLoginID) ([]*waWeb.WebMessageInfo, error) {
+	return webMessageInfoConverter.NewRowIter(mq.Query(ctx, getAllHistorySyncMessagesQuery, mq.BridgeID, loginID)).AsList()
+}
