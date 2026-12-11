@@ -111,10 +111,20 @@ func (wa *WhatsAppClient) handleWAEvent(rawEvt any) (success bool) {
 		success = wa.handleWAUndecryptableMessage(ctx, evt)
 
 	case *events.CallOffer:
-		success = wa.handleWACallStart(ctx, evt.GroupJID, evt.CallCreator, evt.CallCreatorAlt, evt.CallID, "", evt.Timestamp)
+		callType := ""
+		if evt.Data != nil {
+			if _, isVideo := evt.Data.GetOptionalChildByTag("video"); isVideo {
+				callType = "video"
+			}
+		}
+		success = wa.handleWACallStart(ctx, evt.GroupJID, evt.CallCreator, evt.CallCreatorAlt, evt.CallID, callType, evt.Timestamp)
+	case *events.CallAccept:
+		wa.handleWACallAccept(evt)
+	case *events.CallTerminate:
+		wa.handleWACallTerminate(ctx, evt)
 	case *events.CallOfferNotice:
 		success = wa.handleWACallStart(ctx, evt.GroupJID, evt.CallCreator, evt.CallCreatorAlt, evt.CallID, evt.Type, evt.Timestamp)
-	case *events.CallTerminate, *events.CallRelayLatency, *events.CallAccept, *events.UnknownCallEvent:
+	case *events.CallRelayLatency, *events.UnknownCallEvent:
 		// ignore
 	case *events.IdentityChange:
 		wa.handleWAIdentityChange(ctx, evt)
@@ -674,6 +684,7 @@ func (wa *WhatsAppClient) handleWACallStart(ctx context.Context, group, sender, 
 	if chat.IsEmpty() {
 		chat = sender
 	}
+	wa.rememberRingingCall(id, wa.makeWAPortalKey(chat), waid.MakeFakeMessageID(chat, sender, "call-"+id), callType == "video")
 	return wa.UserLogin.QueueRemoteEvent(&simplevent.Message[string]{
 		EventMeta: simplevent.EventMeta{
 			Type:         bridgev2.RemoteEventMessage,
