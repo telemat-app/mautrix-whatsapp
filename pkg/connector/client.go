@@ -404,6 +404,7 @@ func (wa *WhatsAppClient) startLoops() {
 	go func() {
 		wa.learnStoredHistoryPushNames(ctx)
 		wa.renameGhostsForNewTemplate(ctx)
+		wa.syncMissingGroupTopics(ctx)
 	}()
 	go wa.ghostResyncLoop(ctx)
 	if mrc := wa.Main.Config.HistorySync.MediaRequests; mrc.AutoRequestMedia && mrc.RequestMethod == MediaRequestMethodLocalTime {
