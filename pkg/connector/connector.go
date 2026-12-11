@@ -170,6 +170,7 @@ func (wa *WhatsAppConnector) Start(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("failed to migrate Meta AI portals: %w", err)
 	}
+	wa.registerLocalMediaRoutes()
 	go func() {
 		err = wa.syncMismatchingGhosts(wa.Bridge.BackgroundCtx)
 		if err != nil {

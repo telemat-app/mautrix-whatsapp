@@ -553,7 +553,7 @@ func (evt *WAMediaRetry) ConvertEdit(ctx context.Context, portal *bridgev2.Porta
 			log.Debug().Msg("Got error response in media retry notification, but response also contains a new download URL - trying to download")
 		}
 	}
-	log.Debug().Str("direct_path", retryData.GetDirectPath()).Bool("has_message_secret", len(retryData.GetMessageSecret()) > 0).Msg("Decrypted successful media retry response")
+	log.Debug().Str("direct_path", retryData.GetDirectPath()).Bool("has_message_secret", len(retryData.GetMessageSecret()) > 0).Hex("unknown_fields", retryData.ProtoReflect().GetUnknown()).Msg("Decrypted successful media retry response")
 	err = evt.wa.mediaRetryLock.Acquire(ctx, 1)
 	if err != nil {
 		return nil, fmt.Errorf("failed to acquire media retry lock: %w", err)
