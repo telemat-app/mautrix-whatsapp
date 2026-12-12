@@ -870,8 +870,10 @@ func (wa *WhatsAppClient) fetchMessagesFromPhone(ctx context.Context, portalJID 
 		}
 	}
 
+	// Telemat: a private chat is asked for by its LID, which the phone always answers with the messages; asked for by
+	// the phone number it came from in the history sync, the phone answered with none about half the time.
 	requestChat := portalJID
-	if !conv.HistoryChatJID.IsEmpty() {
+	if !conv.HistoryChatJID.IsEmpty() && portalJID.Server != types.HiddenUserServer {
 		requestChat = conv.HistoryChatJID
 	}
 	msgID := wa.Client.GenerateMessageID()
