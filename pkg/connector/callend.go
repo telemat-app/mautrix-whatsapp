@@ -2,6 +2,7 @@ package connector
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"strings"
 	"sync"
@@ -9,10 +10,13 @@ import (
 
 	"github.com/rs/zerolog"
 	"go.mau.fi/whatsmeow/types/events"
+	"maunium.net/go/mautrix"
 	"maunium.net/go/mautrix/bridgev2"
 	"maunium.net/go/mautrix/bridgev2/database"
+	"maunium.net/go/mautrix/bridgev2/matrix"
 	"maunium.net/go/mautrix/bridgev2/networkid"
 	"maunium.net/go/mautrix/event"
+	"maunium.net/go/mautrix/id"
 
 	"go.mau.fi/mautrix-whatsapp/pkg/msgconv"
 )
@@ -83,6 +87,52 @@ func (wa *WhatsAppClient) handleWACallTerminate(ctx context.Context, evt *events
 		text:     fmt.Sprintf("%s %s", kind, outcome),
 		call:     msgconv.TelematCall(call.video, state),
 	})
+	if state != "missed" {
+		go wa.markCallRead(context.WithoutCancel(ctx), existing[len(existing)-1])
+	}
+}
+
+// markCallRead marks a call the user answered or declined on the phone as read: the server counted its "Incoming call"
+// message as unread, which the edit into how it ended doesn't change. A chat with other unread messages is left as is.
+func (wa *WhatsAppClient) markCallRead(ctx context.Context, msg *database.Message) {
+	log := wa.UserLogin.Log.With().Str("action", "mark call read").Stringer("event_id", msg.MXID).Logger()
+	intent, ok := wa.UserLogin.User.DoublePuppet(ctx).(*matrix.ASIntent)
+	if !ok || msg.HasFakeMXID() {
+		return
+	}
+	portal, err := wa.Main.Bridge.GetExistingPortalByKey(ctx, msg.Room)
+	if err != nil || portal == nil || portal.MXID == "" {
+		log.Err(err).Msg("No room to mark the call read in")
+		return
+	}
+	filter, err := json.Marshal(&mautrix.Filter{
+		Room: &mautrix.RoomFilter{
+			Rooms:    []id.RoomID{portal.MXID},
+			Timeline: &mautrix.FilterPart{Limit: 1},
+		},
+	})
+	if err != nil {
+		log.Err(err).Msg("Failed to make the filter for the unread count")
+		return
+	}
+	resp, err := intent.Matrix().FullSyncRequest(ctx, mautrix.ReqSync{
+		FilterID:    string(filter),
+		SetPresence: event.PresenceOffline,
+	})
+	if err != nil {
+		log.Err(err).Msg("Failed to get the unread count")
+		return
+	}
+	room := resp.Rooms.Join[portal.MXID]
+	if room == nil || room.UnreadNotifications == nil || room.UnreadNotifications.NotificationCount != 1 {
+		log.Debug().Msg("Not marking the call read, it isn't the only unread message")
+		return
+	}
+	if err = intent.MarkRead(ctx, portal.MXID, msg.MXID, time.Now()); err != nil {
+		log.Err(err).Msg("Failed to mark the call read")
+		return
+	}
+	log.Debug().Msg("Marked the call read")
 }
 
 // WACallEnded edits an "Incoming call" message into how the call ended, keeping its time.
